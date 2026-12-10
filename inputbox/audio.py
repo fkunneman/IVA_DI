@@ -106,3 +106,42 @@ class SpeakSession:
         if self.stream is not None:
             self.stream.close()
         self.audio.terminate()
+
+
+
+if __name__ == "__main__":
+    # Allows testing the audio independently from the inputbox
+    import multiprocessing
+    import sys
+    listen_queue = multiprocessing.Queue()
+    session = SpeakSession()
+    
+    def __listen_target():
+        while True:
+            listen_queue.get()
+            with open('audio.wav', 'wb') as f:
+                f.write(session.listen())
+
+    p = multiprocessing.Process(target=__listen_target)
+    p.start()
+    
+    while True:
+        command = input("Input command. Type 'h' for help\n> ")
+        match command:
+            case "h":
+                print("""q\tQuit
+    l\tListen
+    s\tSay""")
+            case "q":
+                print("OK bye")
+                p.terminate()
+                sys.exit()
+            case "l":
+                listen_queue.put('')
+                input("Listening... press enter to stop")
+                session.stop_listening()
+            case "s":
+                utterance = input("What do you want to say?\n>> ")
+                session.say(utterance)
+            case _:
+                print("Not recognized press 'h' for help")
