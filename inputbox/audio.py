@@ -25,6 +25,10 @@ class SpeakSession:
     If an utterance is skipped, this is how it can be done
     """
 
+    def __init__(self):
+        self.audio = None
+        self.stream = None
+
     def initialize(self):
         if self.audio is None:
             self.audio = pyaudio.PyAudio()
