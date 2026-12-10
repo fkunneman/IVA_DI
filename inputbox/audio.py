@@ -25,9 +25,10 @@ class SpeakSession:
     If an utterance is skipped, this is how it can be done
     """
 
-    def __init__(self):
-        self.audio = pyaudio.PyAudio()
-        self.stream = None
+    def initialize(self):
+        if self.audio is None:
+            self.audio = pyaudio.PyAudio()
+            self.stream = None
 
     def say(self, utterance: str) -> bool:
         """Says the utterance and returns True if it was allowed to finish the utterance
@@ -41,6 +42,8 @@ class SpeakSession:
         self.stop_listening()
         self.utterance_index += 1
         current_utterance_index = self.utterance_index
+
+        self.initialize()
 
         for chunk in voice.synthesize(utterance):
             if self.stream is None:
@@ -69,6 +72,8 @@ class SpeakSession:
     def listen(self):
         self.stop_saying()
         self.abort_listening.set(False)
+
+        self.initialize()
 
         stream = self.audio.open(
             format=FORMAT,
@@ -105,7 +110,8 @@ class SpeakSession:
     def __exit__(self, exc_type, exc, tb):
         if self.stream is not None:
             self.stream.close()
-        self.audio.terminate()
+        if self.audio is not None:
+            self.audio.terminate()
 
 
 
@@ -113,16 +119,21 @@ if __name__ == "__main__":
     # Allows testing the audio independently from the inputbox
     import multiprocessing
     import sys
-    listen_queue = multiprocessing.Queue()
+    audio_queue = multiprocessing.Queue()
     session = SpeakSession()
     
-    def __listen_target():
+    def __audio_target():
         while True:
-            listen_queue.get()
-            with open('audio.wav', 'wb') as f:
-                f.write(session.listen())
+            command, payload = audio_queue.get()
+            match command:
+                case 'listen':
+                    with open('audio.wav', 'wb') as f:
+                        f.write(session.listen())
+                case 'say':
+                    session.say(payload)
 
-    p = multiprocessing.Process(target=__listen_target)
+
+    p = multiprocessing.Process(target=__audio_target)
     p.start()
     
     while True:
@@ -137,11 +148,11 @@ if __name__ == "__main__":
                 p.terminate()
                 sys.exit()
             case "l":
-                listen_queue.put('')
+                audio_queue.put(('listen', ''))
                 input("Listening... press enter to stop")
                 session.stop_listening()
             case "s":
                 utterance = input("What do you want to say?\n>> ")
-                session.say(utterance)
+                audio_queue.put(('say', utterance))
             case _:
                 print("Not recognized press 'h' for help")
